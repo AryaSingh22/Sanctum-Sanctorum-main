@@ -134,7 +134,8 @@ def cancel_order(db: Session, order_id: int) -> Order:
     """Cancel a pending order and restore the reserved stock. 404 if missing; 409 if not pending."""
     order = get_order(db, order_id)
     leave_pending(db, order, OrderStatus.CANCELLED, action="cancel")
-    for item in order.items:
+    # Match reserve_stock so concurrent updates lock books in the same order.
+    for item in sorted(order.items, key=lambda line: line.book_id):
         return_stock(db, item.book_id, item.quantity)
     db.commit()
     db.refresh(order)

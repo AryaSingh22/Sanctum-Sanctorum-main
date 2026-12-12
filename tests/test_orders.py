@@ -228,6 +228,25 @@ class TestPayOrder:
 
 
 class TestCancelOrder:
+    def test_cancel_locks_books_in_id_order(self, client, make_member, make_book, monkeypatch):
+        from app.services import orders
+
+        a = make_book(stock=5)
+        b = make_book(stock=5)
+        order = place_order(client, make_member()["id"], (b["id"], 2), (a["id"], 1)).json()
+        restored = []
+        original = orders.return_stock
+
+        def track_return(db, book_id, quantity):
+            restored.append(book_id)
+            original(db, book_id, quantity)
+
+        monkeypatch.setattr(orders, "return_stock", track_return)
+        response = client.post(f"/orders/{order['id']}/cancel")
+        assert response.status_code == 200
+        assert restored == [a["id"], b["id"]]
+        assert stock_of(client, a) == stock_of(client, b) == 5
+
     def test_cancel_pending_order(self, client, make_member, make_book):
         order = place_order(client, make_member()["id"], (make_book()["id"], 1)).json()
         response = client.post(f"/orders/{order['id']}/cancel")
